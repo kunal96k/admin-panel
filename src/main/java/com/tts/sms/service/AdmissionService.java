@@ -57,22 +57,16 @@ public class AdmissionService {
     private static volatile boolean counterInitialized = false;
 
     /**
-     * Get admissions for export (with fees data) filtered by criteria
+     * Get admissions for export (with fees data) filtered by criteria,
+     * ordered strictly by admissionDate DESC, then id DESC.
      */
     public List<AdmissionExportDTO> getAllAdmissionsForExport(AdmissionSearchDTO searchDTO) {
         log.info("Fetching admissions for export with fees data - criteria: {}", searchDTO);
 
-        List<Admission> admissions;
-        if (searchDTO != null && (searchDTO.getSearchTerm() != null || searchDTO.getStatus() != null ||
-                searchDTO.getStudentCategory() != null || searchDTO.getCourse() != null ||
-                searchDTO.getBatch() != null || searchDTO.getAcademicYear() != null ||
-                searchDTO.getAdmissionDateFrom() != null || searchDTO.getAdmissionDateTo() != null)) {
-            Specification<Admission> spec = AdmissionSpecifications.getSearchSpecification(searchDTO);
-            Sort sort = Sort.by(Sort.Direction.DESC, "createdAt");
-            admissions = admissionRepository.findAll(spec, sort);
-        } else {
-            admissions = admissionRepository.findAllByOrderByCreatedAtDesc();
-        }
+        Specification<Admission> spec = AdmissionSpecifications.getSearchSpecification(searchDTO);
+        Sort sort = Sort.by(Sort.Direction.DESC, "admissionDate")
+                .and(Sort.by(Sort.Direction.DESC, "id"));
+        List<Admission> admissions = admissionRepository.findAll(spec, sort);
 
         if (admissions.isEmpty()) {
             return Collections.emptyList();

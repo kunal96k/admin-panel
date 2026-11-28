@@ -1126,7 +1126,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <i class="bi bi-c-circle me-1"></i>
                                         ${currentYear} TechnoKraft Training & Solution PVT LTD
                                     </p>
-                                    <p class="text-muted small">Version 8.3</p>
+                                    <p class="text-muted small">Version 9.1</p>
                                 </div>
                             </div>
                         </div>

@@ -2705,6 +2705,18 @@
                 return null;
             }
 
+            // Ensure strict chronological ordering by admissionDate descending, then registrationNumber descending
+            admissions.sort((a, b) => {
+                const dateA = (a.admissionDate && a.admissionDate !== '-') ? a.admissionDate : '';
+                const dateB = (b.admissionDate && b.admissionDate !== '-') ? b.admissionDate : '';
+                if (dateA !== dateB) {
+                    return dateB.localeCompare(dateA);
+                }
+                const regA = a.registrationNumber || '';
+                const regB = b.registrationNumber || '';
+                return regB.localeCompare(regA, undefined, { numeric: true });
+            });
+
             return admissions;
 
         } catch (error) {
@@ -2741,7 +2753,6 @@
                 <th>Mobile</th>
                 <th>Email</th>
                 <th>Course</th>
-                <th>College</th>
                 <th>Total Fees</th>
                 <th>Receivable</th>
                 <th>Admission Date</th>
@@ -2750,15 +2761,14 @@
         <tbody>
             ${admissions.map(adm => `
                 <tr>
-                    <td>${adm.registrationNumber}</td>
-                    <td>${adm.studentName}</td>
-                    <td>${adm.mobile}</td>
-                    <td>${adm.email}</td>
-                    <td>${adm.courses}</td>
-                    <td>${adm.college}</td>
-                    <td>${adm.totalFees}</td>
-                    <td>${adm.receivableFees}</td>
-                    <td>${adm.admissionDate}</td>
+                    <td>${adm.registrationNumber || '-'}</td>
+                    <td>${adm.studentName || '-'}</td>
+                    <td>${adm.mobile || '-'}</td>
+                    <td>${adm.email || '-'}</td>
+                    <td>${adm.courses || '-'}</td>
+                    <td>${adm.totalFees || '-'}</td>
+                    <td>${adm.receivableFees || '-'}</td>
+                    <td>${adm.admissionDate || '-'}</td>
                 </tr>
             `).join('')}
         </tbody>
