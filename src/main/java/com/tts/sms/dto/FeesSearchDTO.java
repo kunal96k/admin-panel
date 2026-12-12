@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * DTO for searching fees with multiple criteria
@@ -56,4 +57,6 @@ public class FeesSearchDTO {
     private Boolean overdue;
  
     private String dashFilter;
+
+    private List<String> dueDateFilters;
 }

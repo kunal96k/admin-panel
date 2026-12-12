@@ -289,8 +289,11 @@ public class SalesReportService {
                             admission.getFullName().toLowerCase() : "";
                     String mobile = admission.getMobilePrimary() != null ?
                             admission.getMobilePrimary().toLowerCase() : "";
+                    String secondaryMobile = admission.getMobileSecondary() != null ?
+                            admission.getMobileSecondary().toLowerCase() : "";
 
-                    return regNo.contains(search) || name.contains(search) || mobile.contains(search);
+                    return regNo.contains(search) || name.contains(search) || mobile.contains(search)
+                            || secondaryMobile.contains(search);
                 })
                 .collect(Collectors.toList());
     }

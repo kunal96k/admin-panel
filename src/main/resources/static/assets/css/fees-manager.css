@@ -1401,3 +1401,111 @@ body {
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04) !important;
     }
 }
+
+/* ==================== DUE DATE COLUMN EXCEL-STYLE FILTER ==================== */
+.due-date-th-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-col-filter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-col-filter:hover {
+    border-color: #667eea;
+    color: #4f46e5;
+    background: #eef2ff;
+}
+
+.btn-col-filter.active {
+    border-color: #4f46e5;
+    background: #4f46e5;
+    color: #ffffff;
+}
+
+.col-filter-count {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+}
+
+.due-date-filter-dialog {
+    max-width: 380px;
+}
+
+.due-date-select-all-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+}
+
+.due-date-options-list {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #ffffff;
+    padding: 4px;
+}
+
+.due-date-option-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: background-color 0.12s ease;
+}
+
+.due-date-option-item:hover {
+    background: #f1f5f9;
+}
+
+.due-date-option-item .form-check {
+    margin-bottom: 0;
+    flex: 1;
+}
+
+.due-date-option-item .form-check-label {
+    cursor: pointer;
+    width: 100%;
+}
+
+.due-date-option-count {
+    font-size: 0.75rem;
+    color: #64748b;
+    background: #f1f5f9;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.due-date-options-divider {
+    border-top: 1px dashed #cbd5e1;
+    margin: 4px 6px;
+}

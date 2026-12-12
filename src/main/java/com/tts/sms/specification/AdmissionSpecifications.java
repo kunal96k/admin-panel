@@ -133,6 +133,7 @@ public class AdmissionSpecifications {
                             } catch (NumberFormatException ignored) {}
                             if (!digits.equals(cleanTerm)) {
                                 allPreds.add(cb.like(cb.lower(root.get("mobilePrimary")), "%" + digits + "%"));
+                                allPreds.add(cb.like(cb.lower(root.get("mobileSecondary")), "%" + digits + "%"));
                                 allPreds.add(cb.like(cb.lower(root.get("registrationNumber")), "%" + digits + "%"));
                             }
                         }

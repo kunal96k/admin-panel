@@ -32,7 +32,7 @@ public class FeesManagerController {
     // ==================== FEES SUMMARY (MISSING ENDPOINT) ====================
 
     /**
-     *  Create receipt with smart handling (overpayment/partial payment)
+     * Create receipt with smart handling (overpayment/partial payment)
      */
     @PostMapping(value = "/receipts/smart", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<FeeReceiptResponseDTO> createFeeReceiptSmart(
@@ -45,7 +45,7 @@ public class FeesManagerController {
     }
 
     /**
-     *  Update installment
+     * Update installment
      */
     @PutMapping(value = "/installments/{installmentId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<FeeInstallmentDTO> updateInstallment(
@@ -59,7 +59,7 @@ public class FeesManagerController {
     }
 
     /**
-     *  Add extra installment
+     * Add extra installment
      */
     @PostMapping(value = "/installments/{regNo}/extra", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<FeeInstallmentDTO> addExtraInstallment(
@@ -71,7 +71,7 @@ public class FeesManagerController {
         FeeInstallmentDTO extra = feesManagerService.addExtraInstallment(regNo, createDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(extra);
     }
-    
+
     /**
      * Get installment configuration for a student
      */
@@ -93,20 +93,17 @@ public class FeesManagerController {
         try {
             feesManagerService.updateFeeStatus(
                     statusDTO.getRegistrationNumber(),
-                    statusDTO.getPaymentStatus()
-            );
+                    statusDTO.getPaymentStatus());
 
             return ResponseEntity.ok(Map.of(
                     "success", "true",
-                    "message", "Fee status updated successfully"
-            ));
+                    "message", "Fee status updated successfully"));
         } catch (Exception e) {
             log.error("Error updating fee status", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of(
                             "success", "false",
-                            "message", e.getMessage()
-                    ));
+                            "message", e.getMessage()));
         }
     }
 
@@ -121,15 +118,13 @@ public class FeesManagerController {
             feesManagerService.deleteFeeInstallment(installmentId);
             return ResponseEntity.ok(Map.of(
                     "success", "true",
-                    "message", "Installment deleted successfully"
-            ));
+                    "message", "Installment deleted successfully"));
         } catch (Exception e) {
             log.error("Error deleting installment", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of(
                             "success", "false",
-                            "message", e.getMessage()
-                    ));
+                            "message", e.getMessage()));
         }
     }
 
@@ -160,20 +155,17 @@ public class FeesManagerController {
         try {
             feesManagerService.updateFeeStatus(
                     statusDTO.getRegistrationNumber(),
-                    statusDTO.getPaymentStatus()
-            );
+                    statusDTO.getPaymentStatus());
 
             return ResponseEntity.ok(Map.of(
                     "success", "true",
-                    "message", "Fee status updated successfully"
-            ));
+                    "message", "Fee status updated successfully"));
         } catch (Exception e) {
             log.error("Error updating fee status", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of(
                             "success", "false",
-                            "message", e.getMessage()
-                    ));
+                            "message", e.getMessage()));
         }
     }
 
@@ -193,20 +185,27 @@ public class FeesManagerController {
             feesManagerService.updateTotalPaid(regNo, totalPaid);
             return ResponseEntity.ok(Map.of(
                     "success", "true",
-                    "message", "Total paid updated successfully"
-            ));
+                    "message", "Total paid updated successfully"));
         } catch (Exception e) {
             log.error("Error updating total paid", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of(
                             "success", "false",
-                            "message", e.getMessage()
-                    ));
+                            "message", e.getMessage()));
         }
     }
 
     /**
-     *  Get all fees with pagination
+     * Get distinct effective Due Date filter buckets (years descending, '-', 'Not
+     * Set')
+     */
+    @GetMapping(value = "/due-date-options", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<List<DueDateFilterOptionDTO>> getDueDateFilterOptions() {
+        return ResponseEntity.ok(feesManagerService.getDueDateFilterOptions());
+    }
+
+    /**
+     * Get all fees with pagination
      */
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Page<FeesSummaryDTO>> getAllFees(
@@ -226,32 +225,19 @@ public class FeesManagerController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdDateTo,
             @RequestParam(required = false) Boolean overdue,
             @RequestParam(required = false) String dashFilter,
+            @RequestParam(required = false) List<String> dueDateFilters,
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDirection) {
 
-        log.info("GET /api/fees-manager - page: {}, size: {}, searchTerm: {}, searchField: {}, status: {}, course: {}, minDue: {}, overdue: {}, dashFilter: {}, createdDateFrom: {}",
-                page, size, searchTerm, searchField, status, course, minFeesDue, overdue, dashFilter, createdDateFrom);
+        log.info(
+                "GET /api/fees-manager - page: {}, size: {}, searchTerm: {}, searchField: {}, status: {}, course: {}, minDue: {}, overdue: {}, dashFilter: {}, dueDateFilters: {}",
+                page, size, searchTerm, searchField, status, course, minFeesDue, overdue, dashFilter, dueDateFilters);
 
-        FeesSearchDTO searchDTO = FeesSearchDTO.builder()
-                .page(page)
-                .size(size)
-                .searchTerm(searchTerm)
-                .searchField(searchField)
-                .status(status)
-                .course(course)
-                .minFeesDue(minFeesDue)
-                .maxFeesDue(maxFeesDue)
-                .minTotalFees(minTotalFees)
-                .maxTotalFees(maxTotalFees)
-                .dueDateFrom(dueDateFrom)
-                .dueDateTo(dueDateTo)
-                .createdDateFrom(createdDateFrom)
-                .createdDateTo(createdDateTo)
-                .overdue(overdue)
-                .dashFilter(dashFilter)
-                .sortBy(sortBy)
-                .sortDirection(sortDirection)
-                .build();
+        FeesSearchDTO searchDTO = buildFeesSearchDTO(
+                page, size, searchTerm, searchField, status, course,
+                minFeesDue, maxFeesDue, minTotalFees, maxTotalFees,
+                dueDateFrom, dueDateTo, createdDateFrom, createdDateTo,
+                overdue, dashFilter, dueDateFilters, sortBy, sortDirection);
 
         Page<FeesSummaryDTO> fees = feesManagerService.searchFees(searchDTO);
         return ResponseEntity.ok(fees);
@@ -276,13 +262,33 @@ public class FeesManagerController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate createdDateTo,
             @RequestParam(required = false) Boolean overdue,
             @RequestParam(required = false) String dashFilter,
-            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(required = false) List<String> dueDateFilters,
+            @RequestParam(defaultValue = "admissionDate") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDirection) {
 
-        log.info("GET /api/fees-manager/export - searchTerm: {}, searchField: {}, status: {}, course: {}, dashFilter: {}",
-                searchTerm, searchField, status, course, dashFilter);
+        log.info(
+                "GET /api/fees-manager/export - searchTerm: {}, searchField: {}, status: {}, course: {}, dashFilter: {}, dueDateFilters: {}",
+                searchTerm, searchField, status, course, dashFilter, dueDateFilters);
 
-        FeesSearchDTO searchDTO = FeesSearchDTO.builder()
+        FeesSearchDTO searchDTO = buildFeesSearchDTO(
+                0, 25, searchTerm, searchField, status, course,
+                minFeesDue, maxFeesDue, minTotalFees, maxTotalFees,
+                dueDateFrom, dueDateTo, createdDateFrom, createdDateTo,
+                overdue, dashFilter, dueDateFilters, sortBy, sortDirection);
+
+        List<FeesSummaryDTO> fees = feesManagerService.getAllFeesForExport(searchDTO);
+        return ResponseEntity.ok(fees);
+    }
+
+    private FeesSearchDTO buildFeesSearchDTO(
+            int page, int size, String searchTerm, String searchField, String status, String course,
+            Double minFeesDue, Double maxFeesDue, Double minTotalFees, Double maxTotalFees,
+            LocalDate dueDateFrom, LocalDate dueDateTo, LocalDate createdDateFrom, LocalDate createdDateTo,
+            Boolean overdue, String dashFilter, List<String> dueDateFilters,
+            String sortBy, String sortDirection) {
+        return FeesSearchDTO.builder()
+                .page(page)
+                .size(size)
                 .searchTerm(searchTerm)
                 .searchField(searchField)
                 .status(status)
@@ -297,12 +303,10 @@ public class FeesManagerController {
                 .createdDateTo(createdDateTo)
                 .overdue(overdue)
                 .dashFilter(dashFilter)
+                .dueDateFilters(dueDateFilters)
                 .sortBy(sortBy)
                 .sortDirection(sortDirection)
                 .build();
-
-        List<FeesSummaryDTO> fees = feesManagerService.getAllFeesForExport(searchDTO);
-        return ResponseEntity.ok(fees);
     }
 
     // ==================== FEE RECEIPTS ====================
@@ -387,7 +391,7 @@ public class FeesManagerController {
 
     /**
      * Get installments by registration number
-     *  Only returns installments for NEW students (REG* numbers)
+     * Only returns installments for NEW students (REG* numbers)
      */
     @GetMapping(value = "/installments/{regNo}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<FeeInstallmentDTO>> getInstallmentsByRegNo(
@@ -462,12 +466,11 @@ public class FeesManagerController {
                 .status(HttpStatus.BAD_REQUEST)
                 .body(Map.of(
                         "success", "false",
-                        "message", ex.getMessage()
-                ));
+                        "message", ex.getMessage()));
     }
 
     /**
-     *  Save fee installments (POST)
+     * Save fee installments (POST)
      */
     @PostMapping(value = "/installments/{regNo}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> saveFeeInstallments(
@@ -483,25 +486,23 @@ public class FeesManagerController {
             return ResponseEntity.ok(Map.of(
                     "success", true,
                     "message", "Installments saved successfully",
-                    "installments", saved
-            ));
+                    "installments", saved));
         } catch (Exception e) {
             log.error("Error saving installments", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of(
                             "success", false,
-                            "message", e.getMessage()
-                    ));
+                            "message", e.getMessage()));
         }
     }
 
     /**
-     *  Send receipt via email with PDF attachment generated from frontend
+     * Send receipt via email with PDF attachment generated from frontend
      */
     @PostMapping(value = "/receipts/{receiptNo}/send-email", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, String>> sendReceiptEmail(
             @PathVariable String receiptNo,
-            @RequestBody(required = false) Map<String, Object> emailData) {  // CHANGED: required = false
+            @RequestBody(required = false) Map<String, Object> emailData) { // CHANGED: required = false
 
         log.info("[EMAIL] POST /api/fees-manager/receipts/{}/send-email", receiptNo);
 
@@ -556,8 +557,7 @@ public class FeesManagerController {
 
             return ResponseEntity.ok(Map.of(
                     "success", "true",
-                    "message", "Email is being sent to " + email
-            ));
+                    "message", "Email is being sent to " + email));
 
         } catch (ResourceNotFoundException e) {
             log.error(" Resource not found: {}", e.getMessage());

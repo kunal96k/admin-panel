@@ -44,7 +44,9 @@ public class CombinedFeeCollectionSpecifications {
                 String queryText = searchQuery.trim();
                 String val = "%" + queryText.toLowerCase() + "%";
                 String digitsOnly = queryText.replaceAll("\\D+", "");
-                String digitVal = digitsOnly.length() >= 7 ? "%" + digitsOnly + "%" : null;
+                String digitVal = (digitsOnly.length() >= 7 && !("%" + digitsOnly + "%").equals(val))
+                        ? "%" + digitsOnly + "%"
+                        : null;
 
                 String type = searchType != null ? searchType.trim() : "";
 
@@ -53,14 +55,10 @@ public class CombinedFeeCollectionSpecifications {
                         predicates.add(cb.like(cb.lower(root.get("studentName")), val));
                         break;
                     case "mobileNo":
-                        if (digitVal != null) {
-                            predicates.add(cb.or(
-                                cb.like(cb.lower(root.get("mobileNo")), val),
-                                cb.like(cb.lower(root.get("mobileNo")), digitVal)
-                            ));
-                        } else {
-                            predicates.add(cb.like(cb.lower(root.get("mobileNo")), val));
-                        }
+                        List<Predicate> mobPreds = new ArrayList<>();
+                        addMobileLikePredicates(mobPreds, cb, root.get("mobileNo"), val, digitVal);
+                        addMobileLikePredicates(mobPreds, cb, root.get("secondaryMobile"), val, digitVal);
+                        predicates.add(cb.or(mobPreds.toArray(new Predicate[0])));
                         break;
                     case "receiptNo":
                         predicates.add(cb.like(cb.lower(root.get("receiptNo")), val));
@@ -69,10 +67,8 @@ public class CombinedFeeCollectionSpecifications {
                         // Global search ("All Fields" or empty/unknown searchType)
                         List<Predicate> globalPredicates = new ArrayList<>();
                         globalPredicates.add(cb.like(cb.lower(root.get("studentName")), val));
-                        globalPredicates.add(cb.like(cb.lower(root.get("mobileNo")), val));
-                        if (digitVal != null) {
-                            globalPredicates.add(cb.like(cb.lower(root.get("mobileNo")), digitVal));
-                        }
+                        addMobileLikePredicates(globalPredicates, cb, root.get("mobileNo"), val, digitVal);
+                        addMobileLikePredicates(globalPredicates, cb, root.get("secondaryMobile"), val, digitVal);
                         globalPredicates.add(cb.like(cb.lower(root.get("receiptNo")), val));
                         globalPredicates.add(cb.like(cb.lower(root.get("registrationNumber")), val));
                         predicates.add(cb.or(globalPredicates.toArray(new Predicate[0])));
@@ -82,5 +78,17 @@ public class CombinedFeeCollectionSpecifications {
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    private static void addMobileLikePredicates(
+            List<Predicate> target,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            jakarta.persistence.criteria.Expression<String> path,
+            String val,
+            String digitVal) {
+        target.add(cb.like(cb.lower(path), val));
+        if (digitVal != null) {
+            target.add(cb.like(cb.lower(path), digitVal));
+        }
     }
 }

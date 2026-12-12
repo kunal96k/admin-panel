@@ -16,6 +16,7 @@ import lombok.*;
         "    fc.receipt_no AS receipt_no, " +
         "    COALESCE(NULLIF(TRIM(fc.student_name), ''), CONCAT_WS(' ', a.first_name, a.middle_name, a.last_name), 'N/A') AS student_name, " +
         "    COALESCE(NULLIF(TRIM(fc.mobile_no), ''), a.mobile_primary, a.mobile_secondary, 'N/A') AS mobile_no, " +
+        "    NULLIF(TRIM(a.mobile_secondary), '') AS secondary_mobile, " +
         "    fc.receipt_date AS receipt_date, " +
         "    fc.receipt_date_original AS receipt_date_original, " +
         "    fc.paid_fees AS paid_fees, " +
@@ -33,6 +34,7 @@ import lombok.*;
         "    fr.receipt_number AS receipt_no, " +
         "    COALESCE(NULLIF(TRIM(CONCAT_WS(' ', a.first_name, a.middle_name, a.last_name)), ''), 'N/A') AS student_name, " +
         "    COALESCE(a.mobile_primary, a.mobile_secondary, 'N/A') AS mobile_no, " +
+        "    NULLIF(TRIM(a.mobile_secondary), '') AS secondary_mobile, " +
         "    fr.receipt_date AS receipt_date, " +
         "    NULL AS receipt_date_original, " +
         "    fr.amount_received AS paid_fees, " +
@@ -66,6 +68,9 @@ public class CombinedFeeCollection {
 
     @Column(name = "mobile_no")
     private String mobileNo;
+
+    @Column(name = "secondary_mobile")
+    private String secondaryMobile;
 
     @Column(name = "receipt_date")
     private LocalDate receiptDate;

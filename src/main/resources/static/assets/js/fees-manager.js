@@ -25,8 +25,11 @@ let feesFilters = {
     toDate: '',
     createdDateFrom: '',
     createdDateTo: '',
-    dashFilter: ''
+    dashFilter: '',
+    dueDateFilters: []
 };
+let dueDateOptionsCache = [];
+let pendingDueDateDraft = new Set();
 let currentStudentId = null;
 let importedFeesData = [];
 // CSRF Token Configuration
@@ -233,6 +236,7 @@ function populatePaymentModeDropdowns() {
 document.addEventListener('DOMContentLoaded', async function () {
     initializeEventListeners();
     initFilterToggle();      // initialize advanced collapsible filters toggle
+    initDueDateColumnFilter();
     setDefaultDates();
 
     // ── Dashboard reminder card deep-link: read ?dashFilter= param ──
@@ -244,6 +248,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         updateFilterBadge();     // update initial filters badge state
     }
 
+    loadDueDateFilterOptions();
     await loadCoursesForFilter();
     initCourseTypeahead();   // initialize custom typeahead dropdown chips
 });
@@ -551,6 +556,7 @@ function updateFilterBadge() {
     if (document.getElementById('statusFilter')?.value) count++;
     if (document.getElementById('fromDateFilter')?.value) count++;
     if (document.getElementById('toDateFilter')?.value) count++;
+    if (Array.isArray(feesFilters.dueDateFilters) && feesFilters.dueDateFilters.length > 0) count++;
 
     const badge = document.getElementById('filterBadge');
     const btn   = document.getElementById('btnToggleFilters');
@@ -639,8 +645,10 @@ function clearFilters() {
         toDate: '',
         createdDateFrom: '',
         createdDateTo: '',
-        dashFilter: ''
+        dashFilter: '',
+        dueDateFilters: []
     };
+    updateDueDateFilterHeaderUI();
 
     // Clean up query param from browser address bar without reload
     if (window.history.replaceState) {
@@ -843,6 +851,275 @@ async function importFeesCSV() {
     }
 }
 
+function appendFeesFilterParams(params) {
+    if (feesFilters.searchTerm && feesFilters.searchTerm.trim() !== '') {
+        params.set('searchTerm', feesFilters.searchTerm.trim());
+    }
+    if (feesFilters.searchField && feesFilters.searchField.trim() !== '') {
+        params.set('searchField', feesFilters.searchField.trim());
+    }
+    if (feesFilters.status && feesFilters.status.trim() !== '' && feesFilters.status.trim().toLowerCase() !== 'all') {
+        if (feesFilters.status.trim().toLowerCase() === 'overdue') {
+            params.set('overdue', 'true');
+        } else {
+            params.set('status', feesFilters.status.trim());
+        }
+    }
+    if (feesFilters.course && feesFilters.course.trim() !== '') {
+        params.set('course', feesFilters.course.trim());
+    }
+    if (feesFilters.fromDate && feesFilters.fromDate.trim() !== '') {
+        params.set('dueDateFrom', feesFilters.fromDate.trim());
+    }
+    if (feesFilters.toDate && feesFilters.toDate.trim() !== '') {
+        params.set('dueDateTo', feesFilters.toDate.trim());
+    }
+    if (feesFilters.dashFilter && feesFilters.dashFilter.trim() !== '') {
+        params.set('dashFilter', feesFilters.dashFilter.trim());
+    }
+    if (feesFilters.createdDateFrom) {
+        params.set('createdDateFrom', feesFilters.createdDateFrom);
+    }
+    if (feesFilters.createdDateTo) {
+        params.set('createdDateTo', feesFilters.createdDateTo);
+    }
+    if (Array.isArray(feesFilters.dueDateFilters) && feesFilters.dueDateFilters.length > 0) {
+        feesFilters.dueDateFilters.forEach(val => params.append('dueDateFilters', val));
+    }
+}
+
+async function loadDueDateFilterOptions() {
+    try {
+        const response = await fetch(`${API_BASE}/due-date-options`, {
+            headers: getCsrfHeaders()
+        });
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const options = await response.json();
+        if (Array.isArray(options)) {
+            dueDateOptionsCache = options;
+        }
+    } catch (error) {
+        console.error('Error loading due date filter options:', error);
+    }
+}
+
+function initDueDateColumnFilter() {
+    document.getElementById('btnDueDateColumnFilter')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDueDateFilterModal();
+    });
+    document.getElementById('btnDueDateMobileFilter')?.addEventListener('click', () => {
+        openDueDateFilterModal();
+    });
+
+    document.getElementById('dueDateOptionSearch')?.addEventListener('input', (e) => {
+        renderDueDateFilterOptions(e.target.value);
+    });
+
+    document.getElementById('dueDateSelectAll')?.addEventListener('change', (e) => {
+        const checkAll = e.target.checked;
+        const visibleBoxes = document.querySelectorAll('#dueDateOptionsList .due-date-option-checkbox');
+        visibleBoxes.forEach(cb => {
+            cb.checked = checkAll;
+            if (checkAll) {
+                pendingDueDateDraft.add(cb.value);
+            } else {
+                pendingDueDateDraft.delete(cb.value);
+            }
+        });
+        syncDueDateSelectAllState();
+    });
+
+    document.getElementById('btnApplyDueDateFilter')?.addEventListener('click', () => {
+        if (pendingDueDateDraft.size === 0) {
+            return;
+        }
+        if (dueDateOptionsCache.length > 0 && pendingDueDateDraft.size >= dueDateOptionsCache.length) {
+            feesFilters.dueDateFilters = [];
+        } else {
+            feesFilters.dueDateFilters = Array.from(pendingDueDateDraft);
+        }
+        updateDueDateFilterHeaderUI();
+        updateFilterBadge();
+        bootstrap.Modal.getInstance(document.getElementById('dueDateFilterModal'))?.hide();
+        applyFilters();
+    });
+
+    document.getElementById('btnClearDueDateFilter')?.addEventListener('click', () => {
+        feesFilters.dueDateFilters = [];
+        updateDueDateFilterHeaderUI();
+        updateFilterBadge();
+        bootstrap.Modal.getInstance(document.getElementById('dueDateFilterModal'))?.hide();
+        applyFilters();
+    });
+
+    updateDueDateFilterHeaderUI();
+}
+
+async function openDueDateFilterModal() {
+    const modalEl = document.getElementById('dueDateFilterModal');
+    if (!modalEl) return;
+
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    modal.show();
+
+    if (dueDateOptionsCache.length === 0) {
+        await loadDueDateFilterOptions();
+    }
+
+    const active = feesFilters.dueDateFilters || [];
+    if (active.length === 0) {
+        pendingDueDateDraft = new Set(dueDateOptionsCache.map(opt => String(opt.value)));
+    } else {
+        pendingDueDateDraft = new Set(active.map(String));
+    }
+
+    const searchInput = document.getElementById('dueDateOptionSearch');
+    if (searchInput) searchInput.value = '';
+    renderDueDateFilterOptions('');
+}
+
+function escapeDueDateHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function renderDueDateFilterOptions(searchTerm) {
+    const listEl = document.getElementById('dueDateOptionsList');
+    if (!listEl) return;
+
+    if (!dueDateOptionsCache || dueDateOptionsCache.length === 0) {
+        listEl.innerHTML = '<div class="text-center py-3 text-muted small">No due date options available.</div>';
+        syncDueDateSelectAllState();
+        return;
+    }
+
+    const query = (searchTerm || '').trim().toLowerCase();
+    const filtered = dueDateOptionsCache.filter(opt => {
+        if (!query) return true;
+        return String(opt.label || '').toLowerCase().includes(query)
+            || String(opt.value || '').toLowerCase().includes(query);
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="text-center py-3 text-muted small">No matching due date options.</div>';
+        syncDueDateSelectAllState();
+        return;
+    }
+
+    let html = '';
+    let renderedDivider = false;
+    filtered.forEach((opt, idx) => {
+        if (opt.type === 'SPECIAL' && !renderedDivider && idx > 0) {
+            html += '<div class="due-date-options-divider"></div>';
+            renderedDivider = true;
+        }
+        const val = String(opt.value);
+        const id = `dueDateOpt_${idx}_${val.replace(/[^a-zA-Z0-9_-]/g, 'dash')}`;
+        const checked = pendingDueDateDraft.has(val) ? 'checked' : '';
+        const countDisplay = opt.count != null ? Number(opt.count).toLocaleString() : '0';
+        html += `
+            <label class="due-date-option-item" for="${id}">
+                <div class="form-check">
+                    <input class="form-check-input due-date-option-checkbox"
+                           type="checkbox"
+                           id="${id}"
+                           value="${escapeDueDateHtml(val)}"
+                           ${checked}>
+                    <span class="form-check-label">${escapeDueDateHtml(opt.label)}</span>
+                </div>
+                <span class="due-date-option-count">${countDisplay}</span>
+            </label>
+        `;
+    });
+
+    listEl.innerHTML = html;
+
+    listEl.querySelectorAll('.due-date-option-checkbox').forEach(cb => {
+        cb.addEventListener('change', () => {
+            if (cb.checked) {
+                pendingDueDateDraft.add(cb.value);
+            } else {
+                pendingDueDateDraft.delete(cb.value);
+            }
+            syncDueDateSelectAllState();
+        });
+    });
+
+    syncDueDateSelectAllState();
+}
+
+function syncDueDateSelectAllState() {
+    const selectAllEl = document.getElementById('dueDateSelectAll');
+    const summaryEl = document.getElementById('dueDateSelectedSummary');
+    const emptyWarnEl = document.getElementById('dueDateEmptyWarning');
+    const applyBtn = document.getElementById('btnApplyDueDateFilter');
+
+    const totalCount = dueDateOptionsCache.length;
+    const selectedCount = pendingDueDateDraft.size;
+
+    const visibleBoxes = [...document.querySelectorAll('#dueDateOptionsList .due-date-option-checkbox')];
+    const visibleChecked = visibleBoxes.filter(cb => cb.checked).length;
+
+    if (selectAllEl) {
+        if (visibleBoxes.length === 0) {
+            selectAllEl.checked = false;
+            selectAllEl.indeterminate = false;
+        } else if (visibleChecked === visibleBoxes.length) {
+            selectAllEl.checked = true;
+            selectAllEl.indeterminate = false;
+        } else if (visibleChecked > 0) {
+            selectAllEl.checked = false;
+            selectAllEl.indeterminate = true;
+        } else {
+            selectAllEl.checked = false;
+            selectAllEl.indeterminate = false;
+        }
+    }
+
+    if (summaryEl) {
+        summaryEl.textContent = selectedCount === totalCount && totalCount > 0
+            ? `All (${totalCount})`
+            : `${selectedCount} of ${totalCount} selected`;
+    }
+
+    const isNoneSelected = selectedCount === 0;
+    emptyWarnEl?.classList.toggle('d-none', !isNoneSelected);
+    if (applyBtn) {
+        applyBtn.disabled = isNoneSelected;
+    }
+}
+
+function updateDueDateFilterHeaderUI() {
+    const count = Array.isArray(feesFilters.dueDateFilters) ? feesFilters.dueDateFilters.length : 0;
+    const btn = document.getElementById('btnDueDateColumnFilter');
+    const icon = document.getElementById('dueDateFilterIcon');
+    const badge = document.getElementById('dueDateFilterCount');
+    const mobileBadge = document.getElementById('dueDateMobileFilterCount');
+
+    if (btn) {
+        btn.classList.toggle('active', count > 0);
+    }
+    if (icon) {
+        icon.classList.toggle('bi-funnel', count === 0);
+        icon.classList.toggle('bi-funnel-fill', count > 0);
+    }
+    if (badge) {
+        badge.textContent = count;
+        badge.classList.toggle('d-none', count === 0);
+    }
+    if (mobileBadge) {
+        mobileBadge.textContent = count;
+        mobileBadge.classList.toggle('d-none', count === 0);
+    }
+}
+
 async function loadFeesFromBackend() {
     try {
         const backendPage = Math.max(0, (currentPage || 1) - 1);
@@ -853,37 +1130,7 @@ async function loadFeesFromBackend() {
             sortDirection: 'DESC'
         });
 
-        if (feesFilters.searchTerm && feesFilters.searchTerm.trim() !== '') {
-            params.set('searchTerm', feesFilters.searchTerm.trim());
-        }
-        if (feesFilters.searchField && feesFilters.searchField.trim() !== '') {
-            params.set('searchField', feesFilters.searchField.trim());
-        }
-        if (feesFilters.status && feesFilters.status.trim() !== '' && feesFilters.status.trim().toLowerCase() !== 'all') {
-            if (feesFilters.status.trim().toLowerCase() === 'overdue') {
-                params.set('overdue', 'true');
-            } else {
-                params.set('status', feesFilters.status.trim());
-            }
-        }
-        if (feesFilters.course && feesFilters.course.trim() !== '') {
-            params.set('course', feesFilters.course.trim());
-        }
-        if (feesFilters.fromDate && feesFilters.fromDate.trim() !== '') {
-            params.set('dueDateFrom', feesFilters.fromDate.trim());
-        }
-        if (feesFilters.toDate && feesFilters.toDate.trim() !== '') {
-            params.set('dueDateTo', feesFilters.toDate.trim());
-        }
-        if (feesFilters.dashFilter && feesFilters.dashFilter.trim() !== '') {
-            params.set('dashFilter', feesFilters.dashFilter.trim());
-        }
-        if (feesFilters.createdDateFrom) {
-            params.set('createdDateFrom', feesFilters.createdDateFrom);
-        }
-        if (feesFilters.createdDateTo) {
-            params.set('createdDateTo', feesFilters.createdDateTo);
-        }
+        appendFeesFilterParams(params);
 
         const response = await fetch(`/api/fees-manager?${params.toString()}`, {
             headers: getCsrfHeaders()
@@ -4214,34 +4461,11 @@ async function fetchAllFeesForExport() {
         showLoading('Fetching export data...');
 
         const params = new URLSearchParams({
-            sortBy: 'createdAt',
+            sortBy: 'admissionDate',
             sortDirection: 'DESC'
         });
 
-        if (feesFilters.searchTerm && feesFilters.searchTerm.trim() !== '') {
-            params.set('searchTerm', feesFilters.searchTerm.trim());
-        }
-        if (feesFilters.searchField && feesFilters.searchField.trim() !== '') {
-            params.set('searchField', feesFilters.searchField.trim());
-        }
-        if (feesFilters.status && feesFilters.status.trim() !== '' && feesFilters.status.trim().toLowerCase() !== 'all') {
-            params.set('status', feesFilters.status.trim());
-        }
-        if (feesFilters.course && feesFilters.course.trim() !== '') {
-            params.set('course', feesFilters.course.trim());
-        }
-        if (feesFilters.fromDate && feesFilters.fromDate.trim() !== '') {
-            params.set('dueDateFrom', feesFilters.fromDate.trim());
-        }
-        if (feesFilters.toDate && feesFilters.toDate.trim() !== '') {
-            params.set('dueDateTo', feesFilters.toDate.trim());
-        }
-        if (feesFilters.dashFilter && feesFilters.dashFilter.trim() !== '') {
-            params.set('dashFilter', feesFilters.dashFilter.trim());
-        }
-        if (feesFilters.status && feesFilters.status.trim().toLowerCase() === 'overdue') {
-            params.set('overdue', 'true');
-        }
+        appendFeesFilterParams(params);
 
         const queryString = params.toString();
         const url = `/api/fees-manager/export${queryString ? '?' + queryString : ''}`;
@@ -4262,6 +4486,25 @@ async function fetchAllFeesForExport() {
             showError('No data available to export');
             return null;
         }
+
+        // Ensure strict chronological ordering by admissionDate descending, then admissionId/registrationNumber descending
+        feesList.sort((a, b) => {
+            const dateA = a.admissionDate || '';
+            const dateB = b.admissionDate || '';
+            if (dateA !== dateB) {
+                if (!dateA) return 1;
+                if (!dateB) return -1;
+                return dateB.localeCompare(dateA);
+            }
+            const admA = a.admissionId != null ? Number(a.admissionId) : -1;
+            const admB = b.admissionId != null ? Number(b.admissionId) : -1;
+            if (admA !== admB) {
+                return admB - admA;
+            }
+            const regA = a.registrationNumber || '';
+            const regB = b.registrationNumber || '';
+            return regB.localeCompare(regA, undefined, { numeric: true });
+        });
 
         return feesList;
     } catch (error) {
@@ -4301,23 +4544,30 @@ function buildFeesExportTable(rows) {
                 <th>Fees Refund</th>
                 <th>Status</th>
                 <th>Course</th>
+                <th>Admission Date</th>
             </tr>
         </thead>
         <tbody>
-            ${rows.map(r => `
+            ${rows.map(r => {
+                const dueAmt = r.feesDue != null ? Number(r.feesDue) : 0;
+                const isClearRow = (r.status || '').toString().trim().toLowerCase() === 'clear' || dueAmt <= 0.01;
+                const exportDueDate = isClearRow ? '-' : (r.nextDueDate || r.dueDate || '-');
+                return `
                 <tr>
                     <td>${r.registrationNumber || '-'}</td>
                     <td>${r.studentName || '-'}</td>
                     <td>${r.mobile || '-'}</td>
                     <td>${r.totalFees != null ? r.totalFees : 0}</td>
                     <td>${r.totalPaid != null ? r.totalPaid : 0}</td>
-                    <td>${r.feesDue != null ? r.feesDue : 0}</td>
-                    <td>${r.nextDueDate || r.dueDate || '-'}</td>
+                    <td>${dueAmt}</td>
+                    <td>${exportDueDate}</td>
                     <td>${r.feesRefund != null ? r.feesRefund : 0}</td>
                     <td>${r.status || 'Pending'}</td>
                     <td>${r.course || '-'}</td>
+                    <td>${r.admissionDate || '-'}</td>
                 </tr>
-            `).join('')}
+            `;
+            }).join('')}
         </tbody>
     `;
 

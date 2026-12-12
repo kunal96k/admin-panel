@@ -180,6 +180,7 @@ public class FeesManagerMapper {
                 .feesDue(feesDue)
                 .feesRefund(totalRefund)
                 .status(status)
+                .admissionDate(admission.getAdmissionDate())
                 .totalInstallments(totalInstallments != null ? totalInstallments : 0)
                 .paidInstallments(paidInstallments != null ? paidInstallments : 0)
                 .pendingInstallments(

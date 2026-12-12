@@ -40,6 +40,9 @@ public class FeesSummaryDTO {
 
     private String status; // Pending, Clear
 
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate admissionDate;
+
     // Installment info
     private Integer totalInstallments;
 

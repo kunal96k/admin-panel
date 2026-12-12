@@ -208,4 +208,27 @@ public interface FeesRepository extends JpaRepository<Fees, Long>, JpaSpecificat
             "WHERE f.isDeleted = false AND LOWER(f.status) = 'pending' AND f.registrationNumber IN " +
             "(SELECT a.registrationNumber FROM Admission a WHERE a.isDeleted = false AND a.admissionDate >= :fromDate AND a.admissionDate <= CURRENT_DATE)")
     Long countPendingFeesForAdmissionsSince(@Param("fromDate") LocalDate fromDate);
+
+    /**
+     * Aggregate distinct effective Due Date buckets ('-', 'NOT_SET', or 4-digit year) across active fees.
+     */
+    @Query(value = """
+            SELECT
+              CASE
+                WHEN f.fees_due IS NULL OR f.fees_due <= 0.01 OR LOWER(COALESCE(f.status, '')) = 'clear' THEN '-'
+                WHEN COALESCE(inst.min_due_date, f.due_date) IS NULL THEN 'NOT_SET'
+                ELSE CONCAT(YEAR(COALESCE(inst.min_due_date, f.due_date)), '')
+              END AS due_bucket,
+              COUNT(*) AS cnt
+            FROM fees f
+            LEFT JOIN (
+              SELECT registration_number, MIN(due_date) AS min_due_date
+              FROM fee_installments
+              WHERE LOWER(COALESCE(status, '')) NOT IN ('paid', 'refund')
+              GROUP BY registration_number
+            ) inst ON inst.registration_number = f.registration_number
+            WHERE f.is_deleted = false
+            GROUP BY due_bucket
+            """, nativeQuery = true)
+    List<Object[]> findDistinctDueDateBuckets();
 }

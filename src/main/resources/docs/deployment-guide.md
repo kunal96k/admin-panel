@@ -7,7 +7,7 @@ This guide provides step-by-step instructions to compile, package, upload, deplo
 ## 1. Deployment Overview
 
 * **Local Environment:** Windows/macOS/Linux with Maven & Java 21.
-* **Target Server Host:** `13.201.188.15`
+* **Target Server Host:** `13.201.129.166`
 * **Target Server User:** `ec2-user`
 * **Private Key File:** `second-key.pem`
 * **Target Systemd Service:** `crm.service`
@@ -58,7 +58,7 @@ Use Secure Copy Protocol (`scp`) to upload the built `.war` file to the remote s
 Run the following command in your local terminal:
 
 ```bash
-scp -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" target/sms-0.0.1-SNAPSHOT.war ec2-user@13.201.188.15:/opt/apps/crm/crm_updated.war
+scp -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" target/sms-0.0.1-SNAPSHOT.war ec2-user@13.201.129.166:/opt/apps/crm/crm_updated.war
 ```
 
 > [!NOTE]
@@ -72,7 +72,7 @@ scp -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" target/sms-0.0
 Connect to your AWS EC2 instance using the secure shell command:
 
 ```bash
-ssh -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" ec2-user@13.201.188.15
+ssh -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" ec2-user@13.201.129.166
 ```
 
 ---
@@ -158,7 +158,7 @@ Upload your custom static HTML files (e.g., `maintenance.html`, `404.html`) to t
 
 ```bash
 # Upload maintenance page to /var/www/tts-sms/static/
-scp -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" src/main/resources/static/maintenance.html ec2-user@13.201.188.15:/var/www/tts-sms/static/maintenance.html
+scp -i "C:\Users\TechnoKraft\Downloads\newPemKeys\second-key.pem" src/main/resources/static/maintenance.html ec2-user@13.201.129.166:/var/www/tts-sms/static/maintenance.html
 ```
 
 ### 2. Configure Nginx Server Blocks
@@ -167,7 +167,7 @@ Connect to the server and update your Nginx configuration (typically in `/etc/ng
 ```nginx
 server {
     listen 80;
-    server_name 13.201.188.15;
+    server_name 13.201.129.166;
 
     # Specify local root where Nginx holds static files
     root /var/www/tts-sms/static;

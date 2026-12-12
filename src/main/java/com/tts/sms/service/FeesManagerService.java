@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.tts.sms.dto.DueDateFilterOptionDTO;
 import com.tts.sms.dto.FeeInstallmentBatchDTO;
 import com.tts.sms.dto.FeeInstallmentCreateDTO;
 import com.tts.sms.dto.FeeInstallmentDTO;
@@ -106,6 +108,65 @@ public class FeesManagerService {
     }
 
     @Transactional(readOnly = true)
+    public List<DueDateFilterOptionDTO> getDueDateFilterOptions() {
+        List<Object[]> rawBuckets = feesRepository.findDistinctDueDateBuckets();
+        List<DueDateFilterOptionDTO> yearOptions = new ArrayList<>();
+        DueDateFilterOptionDTO dashOption = null;
+        DueDateFilterOptionDTO notSetOption = null;
+
+        for (Object[] row : rawBuckets) {
+            if (row == null || row[0] == null) {
+                continue;
+            }
+            String bucket = row[0].toString().trim();
+            long count = row[1] != null ? ((Number) row[1]).longValue() : 0L;
+
+            if ("-".equals(bucket)) {
+                dashOption = DueDateFilterOptionDTO.builder()
+                        .value("-")
+                        .label("-")
+                        .type("SPECIAL")
+                        .count(count)
+                        .build();
+            } else if ("NOT_SET".equalsIgnoreCase(bucket)) {
+                notSetOption = DueDateFilterOptionDTO.builder()
+                        .value("NOT_SET")
+                        .label("Not Set")
+                        .type("SPECIAL")
+                        .count(count)
+                        .build();
+            } else {
+                yearOptions.add(DueDateFilterOptionDTO.builder()
+                        .value(bucket)
+                        .label(bucket)
+                        .type("YEAR")
+                        .count(count)
+                        .build());
+            }
+        }
+
+        yearOptions.sort((a, b) -> {
+            try {
+                return Integer.compare(Integer.parseInt(b.getValue()), Integer.parseInt(a.getValue()));
+            } catch (NumberFormatException e) {
+                return b.getValue().compareTo(a.getValue());
+            }
+        });
+
+        List<DueDateFilterOptionDTO> result = new ArrayList<>(yearOptions);
+        if (dashOption != null) {
+            result.add(dashOption);
+        }
+        if (notSetOption != null) {
+            result.add(notSetOption);
+        }
+        return result;
+    }
+
+    private record AdmissionDateInfo(Long admissionId, LocalDate admissionDate) {
+    }
+
+    @Transactional(readOnly = true)
     public List<FeesSummaryDTO> getAllFeesForExport(FeesSearchDTO searchDTO) {
         log.info("Fetching all fees for export with criteria: {}", searchDTO);
 
@@ -120,12 +181,77 @@ public class FeesManagerService {
 
         String sortBy = (searchDTO != null && searchDTO.getSortBy() != null && !searchDTO.getSortBy().trim().isEmpty())
                 ? searchDTO.getSortBy().trim()
-                : "createdAt";
+                : "admissionDate";
 
         Specification<Fees> spec = com.tts.sms.specification.FeesSpecifications.getSearchSpecification(searchDTO != null ? searchDTO : FeesSearchDTO.builder().build());
-        List<Fees> fees = feesRepository.findAll(spec, Sort.by(direction, sortBy));
 
-        return fees.stream().map(this::toFeesSummaryDTO).collect(Collectors.toList());
+        Map<Long, AdmissionDateInfo> admById = new HashMap<>();
+        Map<String, AdmissionDateInfo> admByRegNo = new HashMap<>();
+        for (Object[] row : admissionRepository.findAllAdmissionIdRegNoAndDates()) {
+            Long admId = row[0] != null ? ((Number) row[0]).longValue() : null;
+            String regNo = row[1] != null ? row[1].toString() : null;
+            LocalDate admDate = (LocalDate) row[2];
+            AdmissionDateInfo info = new AdmissionDateInfo(admId, admDate);
+            if (admId != null) {
+                admById.put(admId, info);
+            }
+            if (regNo != null && !regNo.isBlank()) {
+                admByRegNo.putIfAbsent(regNo, info);
+            }
+        }
+
+        List<Fees> fees;
+        if ("admissionDate".equalsIgnoreCase(sortBy)) {
+            fees = new ArrayList<>(feesRepository.findAll(spec, Sort.by(direction, "id")));
+            Comparator<LocalDate> dateComp = direction == Sort.Direction.ASC
+                    ? Comparator.nullsLast(Comparator.naturalOrder())
+                    : Comparator.nullsLast(Comparator.reverseOrder());
+            Comparator<Long> longComp = direction == Sort.Direction.ASC
+                    ? Comparator.nullsLast(Comparator.naturalOrder())
+                    : Comparator.nullsLast(Comparator.reverseOrder());
+
+            fees.sort((f1, f2) -> {
+                AdmissionDateInfo i1 = resolveAdmissionDateInfo(f1, admById, admByRegNo);
+                AdmissionDateInfo i2 = resolveAdmissionDateInfo(f2, admById, admByRegNo);
+                LocalDate d1 = i1 != null ? i1.admissionDate() : null;
+                LocalDate d2 = i2 != null ? i2.admissionDate() : null;
+                int cmp = dateComp.compare(d1, d2);
+                if (cmp != 0) {
+                    return cmp;
+                }
+                Long a1 = i1 != null ? i1.admissionId() : f1.getAdmissionId();
+                Long a2 = i2 != null ? i2.admissionId() : f2.getAdmissionId();
+                cmp = longComp.compare(a1, a2);
+                return cmp != 0 ? cmp : longComp.compare(f1.getId(), f2.getId());
+            });
+        } else {
+            fees = feesRepository.findAll(spec, Sort.by(direction, sortBy));
+        }
+
+        return fees.stream().map(f -> {
+            FeesSummaryDTO dto = toFeesSummaryDTO(f);
+            AdmissionDateInfo info = resolveAdmissionDateInfo(f, admById, admByRegNo);
+            if (info != null) {
+                dto.setAdmissionDate(info.admissionDate());
+                if (dto.getAdmissionId() == null) {
+                    dto.setAdmissionId(info.admissionId());
+                }
+            }
+            return dto;
+        }).collect(Collectors.toList());
+    }
+
+    private AdmissionDateInfo resolveAdmissionDateInfo(
+            Fees fees,
+            Map<Long, AdmissionDateInfo> admById,
+            Map<String, AdmissionDateInfo> admByRegNo) {
+        if (fees.getAdmissionId() != null && admById.containsKey(fees.getAdmissionId())) {
+            return admById.get(fees.getAdmissionId());
+        }
+        if (fees.getRegistrationNumber() != null) {
+            return admByRegNo.get(fees.getRegistrationNumber());
+        }
+        return null;
     }
 
     private FeesSummaryDTO toFeesSummaryDTO(Fees fees) {
@@ -1004,28 +1130,30 @@ public class FeesManagerService {
                 log.info("[SEARCH] Checking fee_collections table for old receipts: {}", regNo);
 
                 try {
+                    Set<String> searchMobiles = new LinkedHashSet<>();
+                    List<String> candidateNames = new ArrayList<>();
                     String primaryMobile = null;
-                    String studentName = null;
+                    String secondaryMobile = null;
 
-                    // Get mobile from FEES table
+                    // Get mobile and name from FEES table
                     Optional<Fees> feesOpt = feesRepository.findByRegistrationNumberAndIsDeletedFalse(regNo);
                     if (feesOpt.isPresent()) {
-                        studentName = feesOpt.get().getStudentName();
-                        if (feesOpt.get().getMobile() != null && !feesOpt.get().getMobile().trim().isEmpty()
-                                && !"N/A".equalsIgnoreCase(feesOpt.get().getMobile())) {
-                            primaryMobile = feesOpt.get().getMobile().trim();
+                        Fees fees = feesOpt.get();
+                        addCandidateName(candidateNames, fees.getStudentName());
+                        if (addSearchMobileVariants(searchMobiles, fees.getMobile())) {
+                            primaryMobile = fees.getMobile().trim();
                         }
                     }
 
+                    // Get primary + secondary mobiles and name from ADMISSIONS table
                     Admission admission = admissionRepository.findByRegistrationNumberAndIsDeletedFalse(regNo);
                     if (admission != null) {
-                        if (studentName == null || studentName.trim().isEmpty()) {
-                            studentName = admission.getFullName();
-                        }
-                        // ONLY PRIMARY MOBILE - STRICTLY IGNORE SECONDARY MOBILE
-                        if (primaryMobile == null && admission.getMobilePrimary() != null && !admission.getMobilePrimary().trim().isEmpty()
-                                && !"N/A".equalsIgnoreCase(admission.getMobilePrimary())) {
+                        addCandidateName(candidateNames, admission.getFullName());
+                        if (addSearchMobileVariants(searchMobiles, admission.getMobilePrimary()) && primaryMobile == null) {
                             primaryMobile = admission.getMobilePrimary().trim();
+                        }
+                        if (addSearchMobileVariants(searchMobiles, admission.getMobileSecondary())) {
+                            secondaryMobile = admission.getMobileSecondary().trim();
                         }
                     }
 
@@ -1035,30 +1163,31 @@ public class FeesManagerService {
                     // 1. First check if exact registration number exists in fee_collections
                     List<FeeCollection> byRegNo = feeCollectionRepository.findByRegistrationNumberAndIsDeletedFalse(regNo);
                     for (FeeCollection fc : byRegNo) {
-                        if (fc.getId() != null && addedCollectionIds.add(fc.getId())) {
+                        if (fc.getId() == null || addedCollectionIds.add(fc.getId())) {
                             oldCollections.add(fc);
                         }
                     }
 
-                    // 2. If primary mobile is available, search by primary mobile AND match student name strictly
-                    if (primaryMobile != null && !primaryMobile.trim().isEmpty()) {
-                        List<String> searchMobiles = new ArrayList<>();
-                        searchMobiles.add(primaryMobile);
-                        String digits = primaryMobile.replaceAll("\\D+", "");
-                        if (digits.length() == 10 && !searchMobiles.contains(digits)) {
-                            searchMobiles.add(digits);
-                        }
-
-                        List<FeeCollection> byMobile = feeCollectionRepository.findByMobileNoInAndIsDeletedFalse(searchMobiles);
-                        if (!byMobile.isEmpty() && studentName != null && !studentName.trim().isEmpty()) {
-                            final String targetName = studentName;
-                            for (FeeCollection fc : byMobile) {
-                                if (fc.getId() != null && !addedCollectionIds.contains(fc.getId())) {
-                                    if (isStudentNameMatch(fc.getStudentName(), targetName)) {
-                                        addedCollectionIds.add(fc.getId());
-                                        oldCollections.add(fc);
-                                    }
+                    // 2. Search by both primary and secondary mobiles AND verify student name
+                    if (!searchMobiles.isEmpty() && !candidateNames.isEmpty()) {
+                        List<FeeCollection> byMobile = feeCollectionRepository.findByMobileNoInAndIsDeletedFalse(
+                                new ArrayList<>(searchMobiles));
+                        for (FeeCollection fc : byMobile) {
+                            if (fc.getId() != null && addedCollectionIds.contains(fc.getId())) {
+                                continue;
+                            }
+                            String fcRegNo = fc.getRegistrationNumber();
+                            boolean belongsToAnotherRegNo = fcRegNo != null
+                                    && !fcRegNo.trim().isEmpty()
+                                    && !fcRegNo.trim().equalsIgnoreCase(regNo.trim());
+                            if (belongsToAnotherRegNo) {
+                                continue;
+                            }
+                            if (matchesAnyCandidateName(fc.getStudentName(), candidateNames)) {
+                                if (fc.getId() != null) {
+                                    addedCollectionIds.add(fc.getId());
                                 }
+                                oldCollections.add(fc);
                             }
                         }
                     }
@@ -1066,8 +1195,10 @@ public class FeesManagerService {
                     log.info(" Found {} OLD records in fee_collections for regNo: {}", oldCollections.size(), regNo);
 
                     if (!oldCollections.isEmpty()) {
-                        String finalStudentName = studentName != null ? studentName : "N/A";
-                        String displayMobile = primaryMobile != null ? primaryMobile : "N/A";
+                        String finalStudentName = !candidateNames.isEmpty() ? candidateNames.get(0) : "N/A";
+                        String displayMobile = primaryMobile != null
+                                ? primaryMobile
+                                : (secondaryMobile != null ? secondaryMobile : "N/A");
                         List<FeeReceiptResponseDTO> oldReceipts = oldCollections.stream()
                                 .map(fc -> FeeReceiptResponseDTO.builder()
                                         .id(fc.getId())
@@ -1129,7 +1260,11 @@ public class FeesManagerService {
 
             if (admission != null) {
                 studentName = admission.getFullName();
-                mobile = admission.getMobilePrimary();
+                mobile = (admission.getMobilePrimary() != null && !admission.getMobilePrimary().isBlank())
+                        ? admission.getMobilePrimary()
+                        : ((admission.getMobileSecondary() != null && !admission.getMobileSecondary().isBlank())
+                                ? admission.getMobileSecondary()
+                                : "N/A");
 
                 // FIX: Get courses from List<String> and join them
                 if (admission.getCourses() != null && !admission.getCourses().isEmpty()) {
@@ -2163,6 +2298,47 @@ public class FeesManagerService {
                 .min(Comparator.comparing(FeeReceipt::getId))
                 .map(r -> r.getPreviousPaid() != null ? r.getPreviousPaid() : 0.0)
                 .orElse(0.0);
+    }
+
+    /**
+     * Collect normalized search variants for a non-empty mobile number.
+     */
+    private boolean addSearchMobileVariants(Set<String> target, String rawMobile) {
+        if (rawMobile == null) {
+            return false;
+        }
+        String trimmed = rawMobile.trim();
+        if (trimmed.isEmpty() || "N/A".equalsIgnoreCase(trimmed)) {
+            return false;
+        }
+        target.add(trimmed);
+        String digits = trimmed.replaceAll("\\D+", "");
+        if (digits.length() >= 8) {
+            target.add(digits);
+            if (digits.length() > 10) {
+                target.add(digits.substring(digits.length() - 10));
+            }
+        }
+        return true;
+    }
+
+    private void addCandidateName(List<String> candidateNames, String rawName) {
+        if (rawName == null) {
+            return;
+        }
+        String trimmed = rawName.trim();
+        if (!trimmed.isEmpty() && !"N/A".equalsIgnoreCase(trimmed) && !candidateNames.contains(trimmed)) {
+            candidateNames.add(trimmed);
+        }
+    }
+
+    private boolean matchesAnyCandidateName(String fcName, List<String> candidateNames) {
+        for (String candidate : candidateNames) {
+            if (isStudentNameMatch(fcName, candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

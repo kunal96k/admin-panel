@@ -57,12 +57,17 @@ public class FeesSpecifications {
                             }
                         }
                         predicates.add(cb.or(admPreds.toArray(new Predicate[0])));
-                    } else if ("MOBILE_PRI".equals(field) || "PRIMARY_MOBILE".equals(field) || "MOBILE".equals(field) || "MOBILE_SEC".equals(field) || "SECONDARY_MOBILE".equals(field)) {
+                    } else if ("MOBILE_PRI".equals(field) || "PRIMARY_MOBILE".equals(field)) {
                         List<Predicate> mobPreds = new ArrayList<>();
-                        mobPreds.add(cb.like(cb.lower(root.get("mobile")), "%" + cleanTerm + "%"));
-                        if (!digits.isEmpty() && !digits.equals(cleanTerm)) {
-                            mobPreds.add(cb.like(cb.lower(root.get("mobile")), "%" + digits + "%"));
-                        }
+                        addMobileLikePredicates(mobPreds, cb, root.get("mobile"), cleanTerm, digits);
+                        mobPreds.add(buildAdmissionMobilePredicate(root, query, cb, cleanTerm, digits, true, false));
+                        predicates.add(cb.or(mobPreds.toArray(new Predicate[0])));
+                    } else if ("MOBILE_SEC".equals(field) || "SECONDARY_MOBILE".equals(field)) {
+                        predicates.add(buildAdmissionMobilePredicate(root, query, cb, cleanTerm, digits, false, true));
+                    } else if ("MOBILE".equals(field)) {
+                        List<Predicate> mobPreds = new ArrayList<>();
+                        addMobileLikePredicates(mobPreds, cb, root.get("mobile"), cleanTerm, digits);
+                        mobPreds.add(buildAdmissionMobilePredicate(root, query, cb, cleanTerm, digits, true, true));
                         predicates.add(cb.or(mobPreds.toArray(new Predicate[0])));
                     } else if ("ASSIGN_TO".equals(field) || "COUNSELOR".equals(field)) {
                         predicates.add(cb.like(cb.lower(root.get("createdBy")), "%" + cleanTerm + "%"));
@@ -72,7 +77,7 @@ public class FeesSpecifications {
 
                         allPreds.add(cb.like(cb.lower(root.get("studentName")), "%" + cleanTerm + "%"));
                         allPreds.add(cb.like(cb.lower(root.get("registrationNumber")), "%" + cleanTerm + "%"));
-                        allPreds.add(cb.like(cb.lower(root.get("mobile")), "%" + cleanTerm + "%"));
+                        addMobileLikePredicates(allPreds, cb, root.get("mobile"), cleanTerm, digits);
                         allPreds.add(cb.like(cb.lower(root.get("createdBy")), "%" + cleanTerm + "%"));
 
                         String[] tokens = cleanTerm.split("\\s+");
@@ -92,9 +97,9 @@ public class FeesSpecifications {
                                 allPreds.add(cb.equal(root.get("admissionId"), num));
                             } catch (NumberFormatException ignored) {}
                             if (!digits.equals(cleanTerm)) {
-                                allPreds.add(cb.like(cb.lower(root.get("mobile")), "%" + digits + "%"));
                                 allPreds.add(cb.like(cb.lower(root.get("registrationNumber")), "%" + digits + "%"));
                             }
+                            allPreds.add(buildAdmissionMobilePredicate(root, query, cb, cleanTerm, digits, true, true));
                         }
 
                         predicates.add(cb.or(allPreds.toArray(new Predicate[0])));
@@ -220,9 +225,138 @@ public class FeesSpecifications {
                         predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), searchDTO.getCreatedDateTo().atTime(23, 59, 59)));
                     }
                 }
+
+                // 9. Excel-style Due Date multi-checkbox filter (years + '-' + 'NOT_SET')
+                if (searchDTO.getDueDateFilters() != null && !searchDTO.getDueDateFilters().isEmpty()) {
+                    Predicate dueDateFilterPred = buildDueDateFiltersPredicate(root, query, cb, searchDTO.getDueDateFilters());
+                    if (dueDateFilterPred != null) {
+                        predicates.add(dueDateFilterPred);
+                    }
+                }
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    private static void addMobileLikePredicates(
+            List<Predicate> target,
+            CriteriaBuilder cb,
+            Expression<String> path,
+            String cleanTerm,
+            String digits) {
+        target.add(cb.like(cb.lower(path), "%" + cleanTerm + "%"));
+        if (!digits.isEmpty() && !digits.equals(cleanTerm)) {
+            target.add(cb.like(cb.lower(path), "%" + digits + "%"));
+        }
+    }
+
+    private static Predicate buildAdmissionMobilePredicate(
+            Root<Fees> root,
+            CriteriaQuery<?> query,
+            CriteriaBuilder cb,
+            String cleanTerm,
+            String digits,
+            boolean includePrimary,
+            boolean includeSecondary) {
+        Subquery<String> admSubquery = query.subquery(String.class);
+        Root<Admission> admRoot = admSubquery.from(Admission.class);
+        admSubquery.select(admRoot.get("registrationNumber")).distinct(true);
+
+        List<Predicate> mobPreds = new ArrayList<>();
+        if (includePrimary) {
+            addMobileLikePredicates(mobPreds, cb, admRoot.get("mobilePrimary"), cleanTerm, digits);
+        }
+        if (includeSecondary) {
+            addMobileLikePredicates(mobPreds, cb, admRoot.get("mobileSecondary"), cleanTerm, digits);
+        }
+
+        admSubquery.where(
+                cb.isFalse(admRoot.get("isDeleted")),
+                cb.isNotNull(admRoot.get("registrationNumber")),
+                cb.or(mobPreds.toArray(new Predicate[0]))
+        );
+        return root.get("registrationNumber").in(admSubquery);
+    }
+
+    private static Predicate buildDueDateFiltersPredicate(
+            Root<Fees> root,
+            CriteriaQuery<?> query,
+            CriteriaBuilder cb,
+            List<String> rawFilters) {
+
+        boolean dashSelected = false;
+        boolean notSetSelected = false;
+        List<Integer> selectedYears = new ArrayList<>();
+
+        for (String raw : rawFilters) {
+            if (raw == null) {
+                continue;
+            }
+            String token = raw.trim();
+            if (token.isEmpty()) {
+                continue;
+            }
+            if ("-".equals(token) || "DASH".equalsIgnoreCase(token)) {
+                dashSelected = true;
+            } else if ("NOT_SET".equalsIgnoreCase(token) || "NOT SET".equalsIgnoreCase(token)) {
+                notSetSelected = true;
+            } else {
+                try {
+                    int year = Integer.parseInt(token);
+                    if (!selectedYears.contains(year)) {
+                        selectedYears.add(year);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore invalid tokens gracefully
+                }
+            }
+        }
+
+        if (!dashSelected && !notSetSelected && selectedYears.isEmpty()) {
+            return null;
+        }
+
+        List<Predicate> bucketPredicates = new ArrayList<>();
+
+        if (dashSelected) {
+            bucketPredicates.add(cb.or(
+                    cb.isNull(root.get("feesDue")),
+                    cb.lessThanOrEqualTo(root.get("feesDue"), 0.01),
+                    cb.equal(cb.lower(cb.coalesce(root.get("status"), "")), "clear")
+            ));
+        }
+
+        if (notSetSelected || !selectedYears.isEmpty()) {
+            Predicate pendingActive = cb.and(
+                    cb.isNotNull(root.get("feesDue")),
+                    cb.greaterThan(root.get("feesDue"), 0.01),
+                    cb.notEqual(cb.lower(cb.coalesce(root.get("status"), "")), "clear")
+            );
+
+            Subquery<LocalDate> minInstSubquery = query.subquery(LocalDate.class);
+            Root<FeeInstallment> instRoot = minInstSubquery.from(FeeInstallment.class);
+            minInstSubquery.select(cb.least(instRoot.<LocalDate>get("dueDate")));
+            minInstSubquery.where(
+                    cb.equal(instRoot.get("registrationNumber"), root.get("registrationNumber")),
+                    cb.not(cb.lower(cb.coalesce(instRoot.get("status"), "")).in("paid", "refund"))
+            );
+
+            Expression<LocalDate> effectiveDueDate = cb.coalesce(minInstSubquery, root.get("dueDate"));
+
+            if (notSetSelected) {
+                bucketPredicates.add(cb.and(pendingActive, cb.isNull(effectiveDueDate)));
+            }
+
+            if (!selectedYears.isEmpty()) {
+                bucketPredicates.add(cb.and(
+                        pendingActive,
+                        cb.isNotNull(effectiveDueDate),
+                        cb.function("YEAR", Integer.class, effectiveDueDate).in(selectedYears)
+                ));
+            }
+        }
+
+        return cb.or(bucketPredicates.toArray(new Predicate[0]));
     }
 }

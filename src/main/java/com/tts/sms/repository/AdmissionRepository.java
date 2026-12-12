@@ -190,6 +190,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, Long>, Jpa
                             LOWER(a.first_name) LIKE LOWER(CONCAT('%', ?2, '%')) OR
                             LOWER(a.last_name) LIKE LOWER(CONCAT('%', ?2, '%')) OR
                             LOWER(a.mobile_primary) LIKE LOWER(CONCAT('%', ?2, '%')) OR
+                            LOWER(a.mobile_secondary) LIKE LOWER(CONCAT('%', ?2, '%')) OR
                             LOWER(a.registration_number) LIKE LOWER(CONCAT('%', ?2, '%')) OR
                             LOWER(a.email_primary) LIKE LOWER(CONCAT('%', ?2, '%'))
                         )
@@ -226,6 +227,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, Long>, Jpa
                             LOWER(a.first_name) LIKE LOWER(CONCAT('%', ?1, '%')) OR
                             LOWER(a.last_name) LIKE LOWER(CONCAT('%', ?1, '%')) OR
                             LOWER(a.mobile_primary) LIKE LOWER(CONCAT('%', ?1, '%')) OR
+                            LOWER(a.mobile_secondary) LIKE LOWER(CONCAT('%', ?1, '%')) OR
                             LOWER(a.registration_number) LIKE LOWER(CONCAT('%', ?1, '%')) OR
                             LOWER(a.email_primary) LIKE LOWER(CONCAT('%', ?1, '%'))
                         )
@@ -252,4 +254,10 @@ public interface AdmissionRepository extends JpaRepository<Admission, Long>, Jpa
          */
         @Query("SELECT a FROM Admission a WHERE a.isDeleted = false AND a.admissionDate BETWEEN :fromDate AND :toDate ORDER BY a.admissionDate ASC")
         List<Admission> findByAdmissionDateBetweenAndIsDeletedFalse(@Param("fromDate") LocalDate fromDate, @Param("toDate") LocalDate toDate);
+
+        /**
+         * Fetch admission ID, registration number, and admission date for all non-deleted admissions.
+         */
+        @Query("SELECT a.id, a.registrationNumber, a.admissionDate FROM Admission a WHERE a.isDeleted = false")
+        List<Object[]> findAllAdmissionIdRegNoAndDates();
 }

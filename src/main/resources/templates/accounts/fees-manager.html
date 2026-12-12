@@ -181,6 +181,13 @@
                         <input type="date" class="form-control form-control-sm" id="toDateFilter" style="font-size:0.82rem;">
                     </div>
 
+                    <!-- Mobile Due Date Quick Filter Trigger (header hidden on mobile card view) -->
+                    <div class="col-12 d-md-none">
+                        <button type="button" class="btn btn-sm btn-outline-primary w-100" id="btnDueDateMobileFilter">
+                            <i class="bi bi-funnel me-1"></i>Due Date Filter <span class="badge bg-primary ms-1 d-none" id="dueDateMobileFilterCount">0</span>
+                        </button>
+                    </div>
+
                     <!-- Clear Filters: full-width on mobile/tablet, auto on desktop -->
                     <div class="col-12 col-sm-12 col-md-auto d-flex align-items-end">
                         <button class="btn btn-sm btn-clear-filters w-100 w-md-auto" id="btnClearFilters"
@@ -204,7 +211,20 @@
                         <th>TOTAL FEES</th>
                         <th>FEES DUE</th>
                         <th>TOTAL PAID</th>
-                        <th>DUE DATE</th>
+                        <th>
+                            <div class="due-date-th-wrap">
+                                <span>DUE DATE</span>
+                                <button type="button"
+                                        class="btn-col-filter"
+                                        id="btnDueDateColumnFilter"
+                                        title="Filter by Due Date (Years, -, Not Set)"
+                                        aria-label="Filter by Due Date"
+                                        aria-haspopup="dialog">
+                                    <i class="bi bi-funnel" id="dueDateFilterIcon"></i>
+                                    <span class="col-filter-count d-none" id="dueDateFilterCount">0</span>
+                                </button>
+                            </div>
+                        </th>
                         <th>STATUS</th>
                         <th>COURSE</th>
                         <th>ACTIONS</th>
@@ -953,6 +973,64 @@
             </div>
         </div>
 
+        <!-- Due Date Column Filter Modal (Excel-style multi-checkbox selector) -->
+        <div class="modal fade" id="dueDateFilterModal" tabindex="-1" aria-labelledby="dueDateFilterModalTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered due-date-filter-dialog">
+                <div class="modal-content">
+                    <div class="modal-header py-2 px-3">
+                        <h6 class="modal-title mb-0" id="dueDateFilterModalTitle">
+                            <i class="bi bi-funnel-fill me-2"></i>Filter Due Date
+                        </h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-white">
+                                <i class="bi bi-search text-muted"></i>
+                            </span>
+                            <input type="text"
+                                   class="form-control"
+                                   id="dueDateOptionSearch"
+                                   placeholder="Search year or option (e.g. 2025, Not Set)..."
+                                   autocomplete="off">
+                        </div>
+
+                        <div class="due-date-select-all-row">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="dueDateSelectAll">
+                                <label class="form-check-label fw-semibold" for="dueDateSelectAll">
+                                    (Select All)
+                                </label>
+                            </div>
+                            <span class="text-muted small" id="dueDateSelectedSummary">All</span>
+                        </div>
+
+                        <div class="due-date-options-list" id="dueDateOptionsList">
+                            <div class="text-center py-3 text-muted small">
+                                <div class="spinner-border spinner-border-sm text-primary me-1" role="status"></div>
+                                Loading due date options...
+                            </div>
+                        </div>
+
+                        <div class="text-danger small mt-2 d-none" id="dueDateEmptyWarning">
+                            <i class="bi bi-exclamation-circle me-1"></i>Select at least one option or click Clear.
+                        </div>
+                    </div>
+                    <div class="modal-footer py-2 px-3 justify-content-between">
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="btnClearDueDateFilter">
+                            <i class="bi bi-x-circle me-1"></i>Clear
+                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="btnApplyDueDateFilter">
+                                <i class="bi bi-check2 me-1"></i>Apply
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <!-- Scripts -->
@@ -970,7 +1048,7 @@
     <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.colVis.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/limonte-sweetalert2/11.10.1/sweetalert2.all.min.js"></script>
-    <script th:src="@{/assets/js/fees-manager.js(v='1.0.7')}" src="/assets/js/fees-manager.js?v=1.0.7" defer></script>
+    <script th:src="@{/assets/js/fees-manager.js(v='1.1.1')}" src="/assets/js/fees-manager.js?v=1.1.1" defer></script>
     <script layout:fragment="page-scripts" th:if="${requiresBootstrapInit}">
         if (typeof window.reinitBootstrapDropdowns === 'function') {
             window.reinitBootstrapDropdowns();
